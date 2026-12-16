@@ -10,8 +10,6 @@ updates:
       directory: '/'
       schedule:
           interval: 'weekly'
-      reviewers:
-          - 'kubiksamek'
       groups:
           minor-updates:
               update-types:
@@ -21,6 +19,9 @@ updates:
     - package-ecosystem: 'github-actions'
       directory: '/'
       schedule:
-          interval: 'weekly'
-      reviewers:
-          - 'kubiksamek'
+          interval: 'monthly'
+      groups:
+          github-actions-minor-and-patch:
+              update-types:
+                  - 'minor'
+                  - 'patch'
