@@ -24,7 +24,7 @@
     },
     "devDependencies": {
         "@octokit/rest": "^22.0.0",
-        "@types/node": "^24.5.2",
+        "@types/node": "^26.6.12",
         "parcel": "^2.15.4",
         "typescript": "^5.9.2"
     }
