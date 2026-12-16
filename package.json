@@ -20,12 +20,12 @@
         "@babel/core": "^7.28.4",
         "@babel/preset-env": "^7.28.3",
         "@babel/preset-typescript": "^7.27.1",
-        "human-id": "^4.1.1"
+        "human-id": "^4.2.2"
     },
     "devDependencies": {
-        "@octokit/rest": "^22.0.0",
+        "@octokit/rest": "^22.0.1",
         "@types/node": "^24.5.2",
-        "parcel": "^2.15.4",
+        "parcel": "^2.16.4",
         "typescript": "^5.9.2"
     }
 }
