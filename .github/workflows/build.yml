@@ -1,6 +1,6 @@
 name: Build
 
-# Type-checks and rebuilds dist/index.js, which is what the action runs.
+# Type-checks, rebuilds and smoke-tests dist/index.js, which is what the action runs.
 # On a pull request from this repository, a stale dist/ is rebuilt and pushed to the
 # PR branch as the GitHub App, so the push triggers this workflow again. Where the App
 # token can't be minted (fork PRs, or Dependabot PRs without the key in Dependabot
@@ -41,6 +41,10 @@ jobs:
             - run: npx tsc --noEmit
 
             - run: npm run build
+
+            # Runs the freshly built dist/index.js against a mock GitHub API.
+            - name: Smoke test
+              run: npm test
 
             - name: Check dist
               id: dist

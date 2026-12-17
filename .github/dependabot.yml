@@ -5,20 +5,19 @@
 
 version: 2
 updates:
-    # Keep package.json (& lockfiles) up to date
+    # Major bumps of direct npm dependencies, one PR each, which need a human to read the
+    # release notes. Minor and patch bumps, direct and transitive, come in bulk from the
+    # monthly Dependency Upgrades workflow (.github/workflows/deps.yml).
     - package-ecosystem: 'npm'
       directory: '/'
       schedule:
-          interval: 'weekly'
+          interval: 'monthly'
       ignore:
+          - dependency-name: '*'
+            update-types: ['version-update:semver-minor', 'version-update:semver-patch']
           # @types/node must match the runtime in action.yml; change its major only alongside the runtime.
           - dependency-name: '@types/node'
             update-types: ['version-update:semver-major']
-      groups:
-          minor-updates:
-              update-types:
-                  - 'minor'
-                  - 'patch'
     # Keep GitHub Actions up to date
     - package-ecosystem: 'github-actions'
       directory: '/'
