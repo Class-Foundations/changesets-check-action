@@ -26,6 +26,6 @@
         "@octokit/rest": "^22.0.1",
         "@types/node": "^24.5.2",
         "parcel": "^2.16.4",
-        "typescript": "^5.9.2"
+        "typescript": "^7.0.2"
     }
 }
