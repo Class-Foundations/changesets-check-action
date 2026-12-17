@@ -1,0 +1,87 @@
+name: Build
+
+# Type-checks and rebuilds dist/index.js, which is what the action runs.
+# On a pull request from this repository, a stale dist/ is rebuilt and pushed to the
+# PR branch as the GitHub App, so the push triggers this workflow again. Where the App
+# token can't be minted (fork PRs, or Dependabot PRs without the key in Dependabot
+# secrets) or on master, a stale dist/ fails the check instead.
+
+on:
+    pull_request:
+    push:
+        branches: [master]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        env:
+            CAN_PUSH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.GH_APP_TOKEN_CLIENT_ID != '' && secrets.GH_APP_TOKEN_PRIVATE_KEY != '' }}
+        steps:
+            # Check out the PR head, not the merge ref, so a rebuilt dist/ can be committed on top of it.
+            # No credentials are kept: dependency code runs below, and the push token is minted afterwards.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
+                  persist-credentials: false
+
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+
+            - run: npm ci --ignore-scripts
+
+            - run: npx tsc --noEmit
+
+            - run: npm run build
+
+            - name: Check dist
+              id: dist
+              run: |
+                  if git diff --quiet -- dist; then
+                      echo "dist/ is up to date."
+                      echo "stale=false" >> "$GITHUB_OUTPUT"
+                  else
+                      git diff --stat -- dist
+                      echo "stale=true" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Fail on stale dist
+              if: steps.dist.outputs.stale == 'true' && env.CAN_PUSH != 'true'
+              run: |
+                  echo "::error file=dist/index.js::dist/index.js does not match the source. Run 'npm ci && npm run build' and commit dist/."
+                  exit 1
+
+            - name: Generate token
+              id: app-token
+              if: steps.dist.outputs.stale == 'true' && env.CAN_PUSH == 'true'
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+              with:
+                  client-id: ${{ vars.GH_APP_TOKEN_CLIENT_ID }}
+                  private-key: ${{ secrets.GH_APP_TOKEN_PRIVATE_KEY }}
+                  repositories: ${{ github.event.repository.name }}
+                  permission-contents: write
+
+            - name: Commit and push dist
+              if: steps.app-token.outcome == 'success'
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+                  HEAD_REF: ${{ github.head_ref }}
+                  REPO: ${{ github.repository }}
+              run: |
+                  bot="${APP_SLUG}[bot]"
+                  bot_id=$(gh api "/users/${bot}" --jq .id)
+                  git -c user.name="$bot" -c user.email="${bot_id}+${bot}@users.noreply.github.com" \
+                      commit -m "Rebuild dist" -- dist/index.js
+                  # Hooks are disabled because the build ran dependency code that could have written them.
+                  git -c core.hooksPath=/dev/null push \
+                      "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${HEAD_REF}"
+                  echo "::notice::Pushed a rebuilt dist/index.js to ${HEAD_REF}; checks rerun on that commit."
