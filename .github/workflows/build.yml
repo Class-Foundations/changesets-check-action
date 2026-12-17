@@ -1,10 +1,10 @@
 name: Build
 
 # Type-checks, rebuilds and smoke-tests dist/index.js, which is what the action runs.
-# On a pull request from this repository, a stale dist/ is rebuilt and pushed to the
-# PR branch as the GitHub App, so the push triggers this workflow again. Where the App
-# token can't be minted (fork PRs, or Dependabot PRs without the key in Dependabot
-# secrets) or on master, a stale dist/ fails the check instead.
+# On a pull request from this repository, Dependabot's included, a stale dist/ is rebuilt
+# and pushed to the PR branch as the GitHub App, so the push triggers this workflow again.
+# Dependabot runs read GH_APP_TOKEN_PRIVATE_KEY from the org's Dependabot secrets.
+# On fork PRs and on master, a stale dist/ fails the check instead.
 
 on:
     pull_request:
@@ -22,7 +22,10 @@ jobs:
     build:
         runs-on: ubuntu-latest
         env:
-            CAN_PUSH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.GH_APP_TOKEN_CLIENT_ID != '' && secrets.GH_APP_TOKEN_PRIVATE_KEY != '' }}
+            CAN_PUSH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && secrets.GH_APP_TOKEN_PRIVATE_KEY != '' }}
+            # GitHub doesn't document whether Actions variables reach Dependabot-triggered runs, so
+            # fall back to class-github-actions-bot's client ID, which is public (GET /apps/<slug>).
+            APP_CLIENT_ID: ${{ vars.GH_APP_TOKEN_CLIENT_ID || 'Iv1.3a1f2c95ccdd5602' }}
         steps:
             # Check out the PR head, not the merge ref, so a rebuilt dist/ can be committed on top of it.
             # No credentials are kept: dependency code runs below, and the push token is minted afterwards.
@@ -68,7 +71,7 @@ jobs:
               if: steps.dist.outputs.stale == 'true' && env.CAN_PUSH == 'true'
               uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
               with:
-                  client-id: ${{ vars.GH_APP_TOKEN_CLIENT_ID }}
+                  client-id: ${{ env.APP_CLIENT_ID }}
                   private-key: ${{ secrets.GH_APP_TOKEN_PRIVATE_KEY }}
                   repositories: ${{ github.event.repository.name }}
                   permission-contents: write
@@ -83,8 +86,10 @@ jobs:
               run: |
                   bot="${APP_SLUG}[bot]"
                   bot_id=$(gh api "/users/${bot}" --jq .id)
+                  # [dependabot skip] lets Dependabot keep rebasing its own PRs over this commit;
+                  # each rebase drops the commit and this workflow rebuilds dist/ again.
                   git -c user.name="$bot" -c user.email="${bot_id}+${bot}@users.noreply.github.com" \
-                      commit -m "Rebuild dist" -- dist/index.js
+                      commit -m "Rebuild dist [dependabot skip]" -- dist/index.js
                   # Hooks are disabled because the build ran dependency code that could have written them.
                   git -c core.hooksPath=/dev/null push \
                       "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${HEAD_REF}"
