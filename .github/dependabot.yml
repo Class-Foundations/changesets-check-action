@@ -10,6 +10,10 @@ updates:
       directory: '/'
       schedule:
           interval: 'weekly'
+      ignore:
+          # @types/node must match the runtime in action.yml; change its major only alongside the runtime.
+          - dependency-name: '@types/node'
+            update-types: ['version-update:semver-major']
       groups:
           minor-updates:
               update-types:

@@ -9,7 +9,7 @@
     },
     "license": "MIT",
     "engines": {
-        "node": "20"
+        "node": "24"
     },
     "scripts": {
         "build": "parcel build ./index.ts --no-source-maps"
@@ -24,7 +24,7 @@
     },
     "devDependencies": {
         "@octokit/rest": "^22.0.1",
-        "@types/node": "^24.5.2",
+        "@types/node": "^24.19.5",
         "parcel": "^2.16.4",
         "typescript": "^5.9.2"
     }
