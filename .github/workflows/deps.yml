@@ -1,0 +1,91 @@
+# Monthly minor and patch upgrades for every npm dependency, direct and transitive, as one
+# PR. `npm update` stays within the semver ranges declared in package.json and by each
+# package for its own dependencies, so it never takes a major. Majors of direct
+# dependencies are left to Dependabot, which raises one PR each (see .github/dependabot.yml).
+name: Dependency Upgrades
+
+on:
+    schedule:
+        # 01:00 UTC on the 3rd of each month.
+        - cron: '0 1 3 * *'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    upgrade:
+        runs-on: ubuntu-latest
+        env:
+            BRANCH_NAME: auto-dependency-upgrades
+        steps:
+            # The read-only token is not kept in .git/config, so nothing that runs below can reuse it.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: master
+                  persist-credentials: false
+
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+
+            # --ignore-scripts stops upgraded packages running install scripts; the build needs none.
+            # --save raises the ranges in package.json to the versions installed.
+            - name: Upgrade dependencies
+              run: |
+                  npm update --save --ignore-scripts
+                  npm install --ignore-scripts
+
+            # dist/ is what the action runs, so it is rebuilt from the upgraded dependencies.
+            # The Build workflow type-checks and smoke-tests it on the PR.
+            - run: npm run build
+
+            - name: Detect changes
+              id: changes
+              run: echo "count=$(git status --porcelain | wc -l)" >> "$GITHUB_OUTPUT"
+
+            # Created only now, after the upgraded packages have run, so they never see it.
+            # Pushing with the App token, unlike the default token, starts the Build workflow on the PR.
+            - name: Generate token
+              id: app-token
+              if: steps.changes.outputs.count > 0
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+              with:
+                  client-id: ${{ vars.GH_APP_TOKEN_CLIENT_ID }}
+                  private-key: ${{ secrets.GH_APP_TOKEN_PRIVATE_KEY }}
+                  repositories: ${{ github.event.repository.name }}
+                  permission-contents: write
+                  permission-pull-requests: write
+
+            # Hooks are disabled because the steps above ran dependency code that could have written them.
+            - name: Commit and push
+              if: steps.changes.outputs.count > 0
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+              run: |
+                  bot="${APP_SLUG}[bot]"
+                  bot_id=$(gh api "/users/${bot}" --jq .id)
+                  git add -A
+                  git -c core.hooksPath=/dev/null -c user.name="$bot" -c user.email="${bot_id}+${bot}@users.noreply.github.com" \
+                      commit -m "Monthly dependency upgrades"
+                  git -c core.hooksPath=/dev/null push --force \
+                      "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH_NAME}"
+
+            # Force-pushing updates last month's PR in place if it is still open, so a new PR is
+            # opened only when none is. Its description is rewritten either way.
+            - name: Open pull request
+              if: steps.changes.outputs.count > 0
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: |
+                  body="Minor and patch upgrades of all npm dependencies, direct and transitive, with dist/ rebuilt. Merging deploys the action to every caller on @master. Run: ${RUN_URL}"
+                  pr=$(gh pr list --head "$BRANCH_NAME" --json number --jq '.[0].number')
+                  if [ -z "$pr" ]; then
+                      gh pr create --base master --head "$BRANCH_NAME" --title "Monthly dependency upgrades" --body "$body"
+                  else
+                      gh pr edit "$pr" --body "$body"
+                      echo "Pull request #$pr already open; updated it in place."
+                  fi
