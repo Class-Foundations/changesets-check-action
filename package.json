@@ -16,16 +16,16 @@
     },
     "dependencies": {
         "@actions/core": "^3.0.1",
-        "@actions/github": "^6.0.1",
-        "@babel/core": "^7.28.4",
-        "@babel/preset-env": "^7.28.3",
-        "@babel/preset-typescript": "^7.27.1",
+        "@actions/github": "^9.1.1",
         "human-id": "^4.2.2"
     },
     "devDependencies": {
         "@octokit/rest": "^22.0.1",
         "@types/node": "^24.19.5",
         "parcel": "^2.16.4",
-        "typescript": "^5.9.2"
+        "typescript": "^7.0.2"
+    },
+    "@parcel/resolver-default": {
+        "packageExports": true
     }
 }
